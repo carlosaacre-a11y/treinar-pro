@@ -11161,7 +11161,7 @@ wKeys.sort((a, b) => {
             </div>
             <div>
               <label class="text-[9px] text-primary-400 uppercase font-semibold">Instrução Especial (Acima do Nome)</label>
-              <input type="text" value="${customLabelVal}" placeholder="Ex: Super Série / Opcional" onchange="updateAdminExercise(${idx}, 'customLabel', this.value)" class="w-full bg-dark-900 border border-dark-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-primary-500">
+              <input type="text" value="${customLabelVal}" placeholder="Ex: Super Série / Opcional" oninput="updateAdminExercise(${idx}, 'customLabel', this.value)" class="w-full bg-dark-900 border border-dark-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-primary-500">
             </div>
             <div>
               <label class="text-[9px] text-zinc-500 uppercase font-semibold">Nome</label>
@@ -11197,27 +11197,42 @@ wKeys.sort((a, b) => {
   exercise[field] = val;
 
   if (!exercise.id) {
-  alert("Este exercício não possui ID no banco.");
-  return;
-}
+    alert("Este exercício não possui ID no banco.");
+    return;
+  }
 
-  try {
-    const response = await fetch(API_URL + "/api/exercise", {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(exercise)
+  window.adminExerciseSaveQueues =
+    window.adminExerciseSaveQueues || {};
+
+  const exerciseId = exercise.id;
+  const payload = { ...exercise };
+
+  const previousSave =
+    window.adminExerciseSaveQueues[exerciseId] || Promise.resolve();
+
+  const currentSave = previousSave
+    .catch(() => {})
+    .then(async () => {
+      const response = await fetch(API_URL + "/api/exercise", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Erro ao salvar exercício.");
+      }
     });
 
-    const data = await response.json();
+  window.adminExerciseSaveQueues[exerciseId] = currentSave;
 
-    if (!response.ok || !data.ok) {
-      throw new Error(data.error || "Erro ao salvar exercício.");
-    }
-
-    console.log("Exercício salvo individualmente:", exercise.id);
-    console.log("ID enviado:", exercise.id, "Campo:", field, "Valor:", val);
+  try {
+    await currentSave;
+    console.log("Exercício salvo:", exerciseId, field, val);
   } catch (error) {
     console.error("Erro ao salvar exercício:", error);
     alert(error.message || "Não foi possível salvar esta alteração.");
