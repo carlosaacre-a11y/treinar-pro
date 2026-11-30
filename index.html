@@ -11179,7 +11179,7 @@ wKeys.sort((a, b) => {
             </div>
             <div>
               <label class="text-[9px] text-zinc-500 uppercase font-semibold">Link do Vídeo</label>
-              <input type="url" value="${ex.video || ""}" placeholder="https://youtube.com/..." oninput="updateAdminExercise(${idx}, 'video', this.value)" class="w-full bg-dark-900 border border-dark-700 rounded-lg px-2.5 py-1 text-xs text-zinc-300 focus:outline-none focus:border-primary-500">
+              <input type="url" value="${ex.video || ""}" placeholder="https://youtube.com/..." onchange="updateAdminExercise(${idx}, 'video', this.value)" class="w-full bg-dark-900 border border-dark-700 rounded-lg px-2.5 py-1 text-xs text-zinc-300 focus:outline-none focus:border-primary-500">
             </div>
             <div>
               <label class="text-[9px] text-zinc-500 uppercase font-semibold">Observações</label>
