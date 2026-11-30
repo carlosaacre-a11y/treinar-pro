@@ -1036,13 +1036,13 @@ async function saveExercise(env, exercise) {
     exercise.id
   ).run();
 
-  if (!result.success) {
-    throw new Error("Não foi possível salvar o exercício.");
-  }
+  if (!result.success || result.meta.changes === 0) {
+  throw new Error("Nenhum exercício foi atualizado. Verifique o ID.");
+}
 
-  return {
-    ok: true
-  };
+return {
+  ok: true
+};
   }
 
 async function saveWorkoutLog(env, data) {
