@@ -42,12 +42,23 @@ async function loadState(env) {
    ORDER BY user_id, sort_order`
 ).all();
 
-  const exercisesResult = await env.DB.prepare(
-    `SELECT id, workout_id, custom_label, name, sets, load,
-            video_url, obs, sort_order
-     FROM exercises
-     ORDER BY workout_id, sort_order`
-  ).all();
+  workout.exercises.push({
+  id: exercise.id,
+  customLabel: exercise.custom_label || "",
+  name: exercise.name || "",
+  sets: exercise.sets || "",
+  load: exercise.load || "",
+  video: exercise.video_url || "",
+  videos: (() => {
+    try {
+      const parsed = JSON.parse(exercise.videos_json || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })(),
+  obs: exercise.obs || ""
+});
 
   const workoutsByUser = {};
 const workoutsMetaByUser = {};
@@ -106,14 +117,22 @@ for (const exercise of exercisesResult.results || []) {
   if (!workout) continue;
 
   workout.exercises.push({
-    id: exercise.id,
-    customLabel: exercise.custom_label || "",
-    name: exercise.name || "",
-    sets: exercise.sets || "",
-    load: exercise.load || "",
-    video: exercise.video_url || "",
-    obs: exercise.obs || ""
-  });
+  id: exercise.id,
+  customLabel: exercise.custom_label || "",
+  name: exercise.name || "",
+  sets: exercise.sets || "",
+  load: exercise.load || "",
+  video: exercise.video_url || "",
+  videos: (() => {
+    try {
+      const parsed = JSON.parse(exercise.videos_json || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })(),
+  obs: exercise.obs || ""
+});
 }
 
   const users = (usersResult.results || []).map(user => ({
@@ -1016,6 +1035,10 @@ async function saveExercise(env, exercise) {
     throw new Error("ID do exercício não informado.");
   }
 
+  const videos = Array.isArray(exercise.videos)
+    ? exercise.videos
+    : [];
+
   const result = await env.DB.prepare(
     `UPDATE exercises
      SET custom_label = ?,
@@ -1023,6 +1046,7 @@ async function saveExercise(env, exercise) {
          sets = ?,
          load = ?,
          video_url = ?,
+         videos_json = ?,
          obs = ?,
          updated_at = CURRENT_TIMESTAMP
      WHERE id = ?`
@@ -1032,6 +1056,7 @@ async function saveExercise(env, exercise) {
     exercise.sets || "",
     exercise.load || "",
     exercise.video || "",
+    JSON.stringify(videos),
     exercise.obs || "",
     exercise.id
   ).run();
@@ -1043,7 +1068,7 @@ async function saveExercise(env, exercise) {
   return {
     ok: true
   };
-  }
+}
 
 async function saveWorkoutLog(env, data) {
   if (!data || !data.email || !data.workoutName || !data.trainingDate) {
