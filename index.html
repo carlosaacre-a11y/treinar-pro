@@ -11220,7 +11220,7 @@ wKeys.sort((a, b) => {
     console.log("ID enviado:", exercise.id, "Campo:", field, "Valor:", val);
   } catch (error) {
     console.error("Erro ao salvar exercício:", error);
-    alert("Não foi possível salvar esta alteração.");
+    alert(error.message || "Não foi possível salvar esta alteração.");
   }
 }
 
