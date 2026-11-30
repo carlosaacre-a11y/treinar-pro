@@ -11197,9 +11197,9 @@ wKeys.sort((a, b) => {
   exercise[field] = val;
 
   if (!exercise.id) {
-    console.warn("Exercício sem ID no banco.");
-    return;
-  }
+  alert("Este exercício não possui ID no banco.");
+  return;
+}
 
   try {
     const response = await fetch(API_URL + "/api/exercise", {
