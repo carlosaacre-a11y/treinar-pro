@@ -87,11 +87,10 @@ for (const workout of workoutsResult.results || []) {
     exercises = workoutsByUser[userId][workout.name];
 
     workoutsMetaByUser[userId][workout.name] = {
-  id: workout.id,
-  isArchived: false,
-  isSelected: !!workout.is_selected,
-  archiveFolder: ""
-};
+      isArchived: false,
+      isSelected: !!workout.is_selected,
+      archiveFolder: ""
+    };
   }
 
   workoutsById[workout.id] = {
@@ -820,7 +819,16 @@ async function deleteTeacher(env, teacherId) {
 async function saveState(env, state) {
   const users = Array.isArray(state.users) ? state.users : [];
   const teachers = Array.isArray(state.teachers) ? state.teachers : [];
+
   const statements = [];
+
+  statements.push(
+    env.DB.prepare(`DELETE FROM exercises`)
+  );
+
+  statements.push(
+    env.DB.prepare(`DELETE FROM workouts`)
+  );
 
   statements.push(
     env.DB.prepare(
@@ -870,12 +878,12 @@ async function saveState(env, state) {
   }
 
   for (const user of users) {
-    const existingUser = await env.DB.prepare(
+    const existing = await env.DB.prepare(
       `SELECT id FROM users
        WHERE lower(email) = lower(?)`
     ).bind(user.email || "").first();
 
-    const userId = existingUser?.id || user.id || crypto.randomUUID();
+    const userId = existing?.id || user.id || crypto.randomUUID();
 
     const role =
       (user.email || "").toLowerCase() === "carlosaacre@gmail.com"
@@ -926,20 +934,13 @@ async function saveState(env, state) {
       )
     );
 
-    const existingWorkoutsResult = await env.DB.prepare(
-      `SELECT id, name, is_archived, archive_folder
-       FROM workouts
-       WHERE user_id = ?`
-    ).bind(userId).all();
-
-    const availableWorkouts = [...(existingWorkoutsResult.results || [])];
+    let workoutOrder = 0;
     const workoutsToSave = [];
 
     for (const [workoutName, exercises] of Object.entries(user.workouts || {})) {
       const meta = user.workoutMeta?.[workoutName] || {};
 
       workoutsToSave.push({
-        id: meta.id || null,
         name: workoutName,
         exercises,
         isArchived: !!meta.isArchived,
@@ -950,7 +951,6 @@ async function saveState(env, state) {
 
     for (const archived of (user.archivedWorkouts || [])) {
       workoutsToSave.push({
-        id: archived.id || null,
         name: archived.name,
         exercises: archived.exercises || [],
         isArchived: true,
@@ -959,44 +959,14 @@ async function saveState(env, state) {
       });
     }
 
-    let workoutOrder = 0;
-
     for (const workout of workoutsToSave) {
-      let existingWorkoutIndex = availableWorkouts.findIndex(
-        item => workout.id && item.id === workout.id
-      );
-
-      if (existingWorkoutIndex < 0) {
-        const matches = availableWorkouts
-          .map((item, index) => ({ item, index }))
-          .filter(({ item }) =>
-            item.name === workout.name &&
-            Number(item.is_archived) === (workout.isArchived ? 1 : 0) &&
-            (item.archive_folder || "") === (workout.archiveFolder || "")
-          );
-
-        if (matches.length === 1) {
-          existingWorkoutIndex = matches[0].index;
-        }
-      }
-
-      const existingWorkout = existingWorkoutIndex >= 0
-        ? availableWorkouts.splice(existingWorkoutIndex, 1)[0]
-        : null;
-
-      const workoutId = existingWorkout?.id || crypto.randomUUID();
+      const workoutId = crypto.randomUUID();
 
       statements.push(
         env.DB.prepare(
           `INSERT INTO workouts
           (id, user_id, name, sort_order, is_archived, is_selected, archive_folder)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET
-            name = excluded.name,
-            sort_order = excluded.sort_order,
-            is_archived = excluded.is_archived,
-            is_selected = excluded.is_selected,
-            archive_folder = excluded.archive_folder`
+          VALUES (?, ?, ?, ?, ?, ?, ?)`
         ).bind(
           workoutId,
           userId,
@@ -1008,56 +978,17 @@ async function saveState(env, state) {
         )
       );
 
-      const existingExercisesResult = await env.DB.prepare(
-        `SELECT id, name, custom_label
-         FROM exercises
-         WHERE workout_id = ?`
-      ).bind(workoutId).all();
-
-      const availableExercises = [...(existingExercisesResult.results || [])];
       let exerciseOrder = 0;
 
       for (const exercise of Array.isArray(workout.exercises) ? workout.exercises : []) {
-        let existingExerciseIndex = availableExercises.findIndex(
-          item => exercise.id && item.id === exercise.id
-        );
-
-        if (existingExerciseIndex < 0) {
-          const matches = availableExercises
-            .map((item, index) => ({ item, index }))
-            .filter(({ item }) =>
-              (item.name || "") === (exercise.name || "") &&
-              (item.custom_label || "") === (exercise.customLabel || "")
-            );
-
-          if (matches.length === 1) {
-            existingExerciseIndex = matches[0].index;
-          }
-        }
-
-        const existingExercise = existingExerciseIndex >= 0
-          ? availableExercises.splice(existingExerciseIndex, 1)[0]
-          : null;
-
-        const exerciseId = existingExercise?.id || crypto.randomUUID();
-
         statements.push(
           env.DB.prepare(
             `INSERT INTO exercises
             (id, workout_id, custom_label, name, sets, load,
              video_url, obs, sort_order)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-              workout_id = excluded.workout_id,
-              custom_label = excluded.custom_label,
-              name = excluded.name,
-              sets = excluded.sets,
-              load = excluded.load,
-              video_url = excluded.video_url,
-              obs = excluded.obs,
-              sort_order = excluded.sort_order`
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
           ).bind(
-            exerciseId,
+            crypto.randomUUID(),
             workoutId,
             exercise.customLabel || "",
             exercise.name || "",
@@ -1069,28 +1000,6 @@ async function saveState(env, state) {
           )
         );
       }
-      for (const oldExercise of availableExercises) {
-        statements.push(
-          env.DB.prepare(
-            `DELETE FROM exercises
-             WHERE id = ? AND workout_id = ?`
-          ).bind(oldExercise.id, workoutId)
-        );
-      }
-    }
-    for (const oldWorkout of availableWorkouts) {
-      statements.push(
-        env.DB.prepare(
-          `DELETE FROM exercises WHERE workout_id = ?`
-        ).bind(oldWorkout.id)
-      );
-
-      statements.push(
-        env.DB.prepare(
-          `DELETE FROM workouts
-           WHERE id = ? AND user_id = ?`
-        ).bind(oldWorkout.id, userId)
-      );
     }
   }
 
@@ -1127,13 +1036,13 @@ async function saveExercise(env, exercise) {
     exercise.id
   ).run();
 
-  if (!result.success || result.meta.changes === 0) {
-  throw new Error("Nenhum exercício foi atualizado. Verifique o ID.");
-}
+  if (!result.success) {
+    throw new Error("Não foi possível salvar o exercício.");
+  }
 
-return {
-  ok: true
-};
+  return {
+    ok: true
+  };
   }
 
 async function saveWorkoutLog(env, data) {
